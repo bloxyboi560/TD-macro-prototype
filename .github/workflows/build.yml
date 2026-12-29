@@ -1,0 +1,34 @@
+name: Build APK
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.7" }
+      - name: Unpack
+        shell: bash
+        run: |
+          shopt -s nullglob nocaseglob
+          ls -la
+          mkdir unpacked
+          n=0
+          for z in *.zip; do
+            n=$((n+1))
+            unzip -q -o "$z" -d "unpacked/$n" || echo "::warning::Could not open $z"
+          done
+          # Use the newest app version found, zipped or already unzipped.
+          best=""; top=0
+          while IFS= read -r f; do
+            v=$(grep -o 'versionCode [0-9]*' "$f" | grep -o '[0-9]*' || true)
+            if [ -n "$v" ] && [ "$v" -gt "$top" ]; then top=$v; best=$(dirname "$(dirname "$f")"); fi
+          done < <(find . -path '*/app/build.gradle')
+          if [ -z "$best" ]; then echo "::error::MacroTD project not found. Upload MacroTD.zip to the main page of the repository."; exit 1; fi
+          echo "Building version $top from $best"
+          cp -r "$best" project
+      - run: gradle -p project assembleDebug
+      - uses: actions/upload-artifact@v4
+        with: { name: MacroTD-apk, path: project/app/build/outputs/apk/debug/app-debug.apk }
